@@ -1,0 +1,712 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DROOG-CyberUI-Engine — Interactive Demo</title>
+<meta name="description" content="Zero-dependency WebGL/Canvas shader & glitch animation engine for cyberpunk site effects at 60 FPS. Interactive demo.">
+<style>
+  :root {
+    --bg: #030305;
+    --text: #e8f6ef;
+    --green: #00ff9d;
+    --magenta: #ff2ec4;
+    --cyan: #00e5ff;
+    --amber: #ffb300;
+    --danger: #ff3355;
+    --grid: rgba(0, 255, 157, 0.06);
+    --mono: "JetBrains Mono", "Cascadia Code", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --display: "Unbounded", "JetBrains Mono", system-ui, -apple-system, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--mono);
+    overflow: hidden;
+  }
+  /* whole-page CRT scanlines */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 50;
+    background: repeating-linear-gradient(
+      to bottom,
+      rgba(0, 0, 0, 0) 0px,
+      rgba(0, 0, 0, 0) 2px,
+      rgba(0, 0, 0, 0.18) 3px,
+      rgba(0, 0, 0, 0) 4px
+    );
+    mix-blend-mode: multiply;
+    opacity: 0.35;
+  }
+  .app { display: flex; flex-direction: column; height: 100vh; }
+
+  /* ---------- header ---------- */
+  .bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 16px;
+    background: linear-gradient(180deg, rgba(0, 255, 157, 0.05), rgba(0, 0, 0, 0));
+    border-bottom: 1px solid var(--grid);
+    position: relative;
+  }
+  .bar.top { z-index: 2; }
+  .prompt { font-size: 13px; letter-spacing: 0.02em; }
+  .prompt .ps1 { color: var(--green); }
+  .prompt .cmd { color: var(--text); }
+  .prompt .cursor { color: var(--green); animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .brand {
+    font-family: var(--display);
+    font-size: 13px;
+    letter-spacing: 0.16em;
+    color: var(--text);
+  }
+  .brand b { color: var(--green); }
+
+  /* ---------- stage ---------- */
+  .stage { flex: 1; display: flex; min-height: 0; }
+  .canvas-wrap { flex: 1; position: relative; overflow: hidden; background: var(--bg); }
+  canvas#stage { display: block; width: 100%; height: 100%; cursor: crosshair; }
+  .canvas-wrap .scanlines {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: repeating-linear-gradient(
+      to bottom,
+      rgba(0, 0, 0, 0) 0,
+      rgba(0, 0, 0, 0) 2px,
+      rgba(0, 0, 0, 0.12) 3px
+    );
+    opacity: 0.4;
+  }
+  .hud {
+    position: absolute;
+    top: 12px;
+    left: 14px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 12px;
+    letter-spacing: 0.06em;
+    color: var(--text);
+    background: rgba(3, 3, 5, 0.55);
+    border: 1px solid var(--grid);
+    padding: 6px 10px;
+    backdrop-filter: blur(4px);
+  }
+  .hud .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px var(--green); }
+  .hud .fps { color: var(--green); }
+  .hud .fps #fps { font-weight: 700; min-width: 2.5ch; display: inline-block; }
+
+  /* ---------- panel ---------- */
+  .panel {
+    width: 320px;
+    min-width: 320px;
+    border-left: 1px solid var(--grid);
+    display: flex;
+    flex-direction: column;
+    background: rgba(6, 6, 10, 0.6);
+  }
+  .panel-scroll { flex: 1; overflow-y: auto; padding: 14px; }
+  .panel h3 {
+    font-family: var(--display);
+    font-size: 12px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--cyan);
+    margin: 4px 0 12px;
+  }
+  .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 18px; }
+  .btn {
+    font-family: var(--mono);
+    font-size: 12px;
+    letter-spacing: 0.06em;
+    color: var(--text);
+    background: transparent;
+    border: 1px solid var(--grid);
+    padding: 9px 10px;
+    cursor: pointer;
+    text-transform: uppercase;
+    transition: all 0.12s ease;
+  }
+  .btn:hover { border-color: var(--green); color: var(--green); }
+  .btn.active {
+    background: rgba(0, 255, 157, 0.12);
+    border-color: var(--green);
+    color: var(--green);
+    box-shadow: 0 0 12px rgba(0, 255, 157, 0.25);
+  }
+  .btn.copy {
+    width: 100%;
+    margin-top: 4px;
+    border-color: var(--cyan);
+    color: var(--cyan);
+    padding: 12px;
+  }
+  .btn.copy:hover { background: rgba(0, 229, 255, 0.1); box-shadow: 0 0 14px rgba(0, 229, 255, 0.25); }
+  .btn.trigger { width: 100%; margin-top: 8px; border-color: var(--magenta); color: var(--magenta); }
+  .btn.trigger:hover { background: rgba(255, 46, 196, 0.1); box-shadow: 0 0 14px rgba(255, 46, 196, 0.25); }
+
+  .ctl { display: block; margin-bottom: 14px; }
+  .ctl .row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; }
+  .ctl .label { font-size: 11px; letter-spacing: 0.05em; text-transform: uppercase; color: rgba(232, 246, 239, 0.7); }
+  .ctl .val { font-size: 11px; color: var(--green); }
+  .ctl input[type="range"] {
+    width: 100%;
+    -webkit-appearance: none;
+    appearance: none;
+    height: 3px;
+    background: linear-gradient(90deg, var(--green), var(--cyan));
+    outline: none;
+    cursor: pointer;
+  }
+  .ctl input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 13px; height: 13px;
+    border-radius: 50%;
+    background: var(--bg);
+    border: 2px solid var(--green);
+    box-shadow: 0 0 8px var(--green);
+    cursor: pointer;
+  }
+  .ctl input[type="range"]::-moz-range-thumb {
+    width: 13px; height: 13px; border-radius: 50%;
+    background: var(--bg); border: 2px solid var(--green);
+    box-shadow: 0 0 8px var(--green); cursor: pointer;
+  }
+  .ctl input[type="color"] {
+    width: 46px; height: 26px; padding: 0; border: 1px solid var(--grid);
+    background: transparent; cursor: pointer;
+  }
+  .ctl input[type="text"], .ctl select {
+    width: 100%;
+    background: rgba(3, 3, 5, 0.8);
+    border: 1px solid var(--grid);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 13px;
+    padding: 7px 9px;
+    outline: none;
+  }
+  .ctl input[type="text"]:focus, .ctl select:focus { border-color: var(--green); }
+  .ctl.check { display: flex; align-items: center; gap: 9px; cursor: pointer; }
+  .ctl.check input { width: 16px; height: 16px; accent-color: var(--green); cursor: pointer; }
+  .ctl.check .label { text-transform: none; font-size: 12px; color: var(--text); }
+
+  /* ---------- footer ---------- */
+  .bar.bottom {
+    font-size: 12px;
+    letter-spacing: 0.03em;
+    justify-content: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    text-align: center;
+    color: rgba(232, 246, 239, 0.75);
+  }
+  .bar.bottom a { color: var(--green); text-decoration: none; }
+  .bar.bottom a:hover { text-shadow: 0 0 8px var(--green); }
+  .bar.bottom .sep { color: var(--magenta); }
+
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: 60px;
+    transform: translateX(-50%) translateY(20px);
+    background: rgba(0, 255, 157, 0.12);
+    border: 1px solid var(--green);
+    color: var(--green);
+    padding: 10px 18px;
+    font-size: 13px;
+    letter-spacing: 0.08em;
+    opacity: 0;
+    pointer-events: none;
+    transition: all 0.2s ease;
+    z-index: 60;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  @media (max-width: 760px) {
+    .stage { flex-direction: column; }
+    .panel { width: 100%; min-width: 0; border-left: none; border-top: 1px solid var(--grid); max-height: 44vh; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="bar top">
+    <div class="prompt"><span class="ps1">droog@cyberui:~$</span> <span class="cmd">./cyberui --demo</span><span class="cursor">▊</span></div>
+    <div class="brand"><b>DROOG</b>.DIGITAL</div>
+  </header>
+
+  <main class="stage">
+    <div class="canvas-wrap">
+      <canvas id="stage"></canvas>
+      <div class="scanlines"></div>
+      <div class="hud">
+        <span class="dot"></span>
+        <span id="effectName">Matrix</span>
+        <span class="fps">FPS <span id="fps">60</span></span>
+      </div>
+    </div>
+
+    <aside class="panel">
+      <div class="panel-scroll">
+        <h3>Effect</h3>
+        <div class="tabs" id="tabs"></div>
+        <h3>Parameters</h3>
+        <div id="controls"></div>
+      </div>
+      <div style="padding: 0 14px 14px;">
+        <button id="copyBtn" class="btn copy">⧉ Copy ready code</button>
+      </div>
+    </aside>
+  </main>
+
+  <footer class="bar bottom">
+    <span>Разработано в цифровой мастерской <a href="https://droogdkpw-commits.github.io/my-portfolio/?v=20261128_1557" target="_blank" rel="noopener">DROOG.DIGITAL</a></span>
+    <span class="sep">|</span>
+    <span>Telegram: <a href="https://t.me/BotAgent333pomogy_bot" target="_blank" rel="noopener">@BotAgent333pomogy_bot</a></span>
+  </footer>
+</div>
+
+<div id="toast" class="toast">Copied to clipboard</div>
+
+<script type="module">
+import { CyberUI, MatrixRain, ParticleField, NeonParallax, CRTGlitch } from './src/index.js';
+
+/* ------------------------------------------------------------------ *
+ * Effect registry + control definitions (demo only)
+ * ------------------------------------------------------------------ */
+const EFFECTS = {
+  matrix: {
+    label: 'Matrix',
+    create: () => new MatrixRain(),
+    params: [
+      { key: 'speed', label: 'Speed', min: 0.1, max: 4, step: 0.1 },
+      { key: 'density', label: 'Density', min: 0.02, max: 1, step: 0.01 },
+      { key: 'fontSize', label: 'Font size', min: 8, max: 32, step: 1 },
+      { key: 'trail', label: 'Trail', min: 0.02, max: 0.25, step: 0.01 },
+      { key: 'color', type: 'color', label: 'Color' },
+      { key: 'headColor', type: 'color', label: 'Head color' },
+    ],
+  },
+  particles: {
+    label: 'Particles',
+    create: () => new ParticleField(),
+    params: [
+      { key: 'count', label: 'Count', min: 50, max: 800, step: 10 },
+      { key: 'speed', label: 'Warp speed', min: 0, max: 400, step: 5 },
+      { key: 'depth', label: 'Depth', min: 200, max: 2000, step: 10 },
+      { key: 'size', label: 'Size', min: 0.5, max: 6, step: 0.1 },
+      { key: 'mouseMode', type: 'select', label: 'Mouse', options: ['none', 'attract', 'repel'] },
+      { key: 'mouseForce', label: 'Mouse force', min: 0, max: 400, step: 5 },
+      { key: 'color', type: 'color', label: 'Color' },
+      { key: 'glow', type: 'checkbox', label: 'Glow' },
+      { key: 'link', type: 'checkbox', label: 'Links (O(n²))' },
+    ],
+  },
+  neon: {
+    label: 'Neon',
+    create: () => new NeonParallax(),
+    params: [
+      { key: 'color', type: 'color', label: 'Grid color' },
+      { key: 'glow', label: 'Glow radius', min: 0, max: 40, step: 1 },
+      { key: 'parallax', label: 'Parallax', min: 0, max: 3, step: 0.05 },
+      { key: 'speed', label: 'Speed', min: 0, max: 2, step: 0.05 },
+      { key: 'horizon', label: 'Horizon', min: 0.2, max: 0.85, step: 0.01 },
+      { key: 'sun', type: 'checkbox', label: 'Retro sun' },
+    ],
+  },
+  glitch: {
+    label: 'Glitch',
+    create: () => new CRTGlitch(),
+    params: [
+      { key: 'text', type: 'text', label: 'Text' },
+      { key: 'fontSize', label: 'Font size', min: 16, max: 120, step: 1 },
+      { key: 'intensity', label: 'Intensity', min: 0, max: 2, step: 0.05 },
+      { key: 'interval', label: 'Auto glitch (ms)', min: 0, max: 5000, step: 100 },
+      { key: 'duration', label: 'Burst (ms)', min: 50, max: 1000, step: 10 },
+      { key: 'color', type: 'color', label: 'Color' },
+      { key: 'scanlines', type: 'checkbox', label: 'Scanlines' },
+      { key: 'rgbSplit', type: 'checkbox', label: 'RGB split' },
+      { key: 'jitter', type: 'checkbox', label: 'Jitter' },
+    ],
+  },
+};
+
+/* ------------------------------------------------------------------ *
+ * Self-contained "Copy ready code" snippet generators
+ * ------------------------------------------------------------------ */
+const SNIPPET_EFFECTS = {
+  matrix: `  var cols = [];
+  var GLYPHS = "アカサタナハマヤラワ0123456789ABCDEF$#@%&";
+  function spawn(i, y) { return { x: i, y: y, s: 0.4 + Math.random() * 1.2, g: GLYPHS[Math.floor(Math.random() * GLYPHS.length)], t: Math.random() }; }
+  function resize(w, h) {
+    var fs = Math.max(8, cfg.fontSize || 16);
+    cols = [];
+    var n = Math.ceil(w / fs);
+    for (var i = 0; i < n; i++) cols.push(spawn(i, -Math.random() * h));
+  }
+  function update(dt, t, w, h, mouse) {
+    var fs = Math.max(8, cfg.fontSize || 16);
+    var step = (cfg.speed || 1) * fs * 10;
+    for (var i = 0; i < cols.length; i++) {
+      var c = cols[i];
+      if (c.t > (cfg.density || 0.25)) continue;
+      c.y += c.s * step * dt;
+      if (Math.random() < 0.08) c.g = GLYPHS[Math.floor(Math.random() * GLYPHS.length)];
+      if (c.y - fs * 10 > h) { c.y = -fs * (1 + Math.random() * 4); c.s = 0.4 + Math.random() * 1.2; c.t = Math.random(); }
+    }
+  }
+  function draw(ctx, w, h, t) {
+    var fs = Math.max(8, cfg.fontSize || 16);
+    ctx.fillStyle = "rgba(3,3,5," + (cfg.trail || 0.08) + ")";
+    ctx.fillRect(0, 0, w, h);
+    ctx.font = fs + "px monospace";
+    ctx.textBaseline = "top";
+    for (var i = 0; i < cols.length; i++) {
+      var c = cols[i];
+      if (c.t > (cfg.density || 0.25)) continue;
+      ctx.fillStyle = cfg.headColor || "#e8f6ef";
+      ctx.globalAlpha = 1;
+      ctx.fillText(c.g, c.x * fs, c.y);
+      ctx.fillStyle = cfg.color || "#00ff9d";
+      ctx.globalAlpha = 0.6;
+      ctx.fillText(c.g, c.x * fs, c.y - fs);
+    }
+    ctx.globalAlpha = 1;
+  }
+  var fx = { resize: resize, update: update, draw: draw };`,
+
+  particles: `  var pts = [];
+  function spawn(zf) {
+    var hw = w * 0.5 * (cfg.spread || 1), hh = h * 0.5 * (cfg.spread || 1);
+    return { x: (Math.random() * 2 - 1) * hw, y: (Math.random() * 2 - 1) * hh, z: (zf == null ? Math.random() : zf) * (cfg.depth || 900) + 1 };
+  }
+  function resize(w, h) { var n = cfg.count || 320; pts = []; for (var i = 0; i < n; i++) pts.push(spawn()); }
+  function update(dt, t, w, h, mouse) {
+    var f = Math.max(100, Math.min(w, h) * 0.9);
+    var mx = (mouse.nx - 0.5) * w, my = (mouse.ny - 0.5) * h;
+    for (var i = 0; i < pts.length; i++) {
+      var p = pts[i];
+      if (cfg.warp !== false) { p.z -= (cfg.speed || 120) * dt; if (p.z <= 1) { p = spawn(1); pts[i] = p; } }
+      if (cfg.mouseMode && cfg.mouseMode !== "none" && mouse.active) {
+        var sx = p.x * f / p.z, sy = p.y * f / p.z;
+        var dx = mx - sx, dy = my - sy;
+        var fr = (cfg.mouseForce || 120) * (1 / (dx * dx + dy * dy + 1)) * dt * 60;
+        var dir = cfg.mouseMode === "attract" ? 1 : -1;
+        p.x += dx * fr * dir * (p.z / f);
+        p.y += dy * fr * dir * (p.z / f);
+      }
+    }
+  }
+  function draw(ctx, w, h, t) {
+    var f = Math.max(100, Math.min(w, h) * 0.9);
+    var cx = w / 2, cy = h / 2;
+    ctx.fillStyle = "#030305";
+    ctx.fillRect(0, 0, w, h);
+    if (cfg.glow !== false) { ctx.shadowBlur = (cfg.size || 2.5) * 4; ctx.shadowColor = cfg.color || "#00ff9d"; }
+    ctx.fillStyle = cfg.color || "#00ff9d";
+    var dmax = cfg.depth || 900;
+    for (var i = 0; i < pts.length; i++) {
+      var p = pts[i], s = f / p.z;
+      var sx = cx + p.x * s, sy = cy + p.y * s;
+      if (sx < -40 || sx > w + 40 || sy < -40 || sy > h + 40) continue;
+      var dn = 1 - p.z / dmax;
+      var r = Math.max(0.3, (cfg.size || 2.5) * (0.3 + 0.7 * dn));
+      ctx.globalAlpha = 0.15 + 0.85 * dn;
+      ctx.beginPath(); ctx.arc(sx, sy, r, 0, 6.2832); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    ctx.shadowBlur = 0;
+  }
+  var fx = { resize: resize, update: update, draw: draw };`,
+
+  neon: `  var ox = 0, oy = 0;
+  function resize(w, h) {}
+  function update(dt, t, w, h, mouse) {
+    var tx = (mouse.nx - 0.5) * (cfg.parallax || 1) * 2;
+    var ty = (mouse.ny - 0.5) * (cfg.parallax || 1) * 2;
+    var e = Math.min(1, dt * 8);
+    ox += (tx - ox) * e; oy += (ty - oy) * e;
+  }
+  function draw(ctx, w, h, t) {
+    var color = cfg.color || "#00ff9d";
+    var cx = w / 2 + ox * w * 0.3;
+    var hy = h * (cfg.horizon || 0.55) + oy * h * 0.1;
+    var bg = ctx.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, "#030305"); bg.addColorStop(0.55, "#0a0412"); bg.addColorStop(1, "#05030a");
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
+    if (cfg.sun !== false) {
+      var r = Math.min(w, h) * 0.18, gr = r * 2.2;
+      var sg = ctx.createRadialGradient(cx, hy, 0, cx, hy, gr);
+      sg.addColorStop(0, "rgba(255,46,196,0.85)"); sg.addColorStop(0.35, "rgba(255,46,196,0.3)"); sg.addColorStop(1, "rgba(255,46,196,0)");
+      ctx.fillStyle = sg; ctx.fillRect(cx - gr, hy - gr, gr * 2, gr * 2);
+      ctx.fillStyle = "#ff2ec4"; ctx.beginPath(); ctx.arc(cx, hy, r * 0.42, 0, 6.2832); ctx.fill();
+      ctx.fillStyle = "rgba(3,3,5,0.85)";
+      for (var i = 0; i < 5; i++) { var yy = hy - r * 0.3 + i * r * 0.14; ctx.fillRect(cx - r * 0.5, yy, r, r * (0.05 + i * 0.02)); }
+    }
+    ctx.save();
+    ctx.strokeStyle = color; ctx.shadowColor = color; ctx.shadowBlur = cfg.glow || 16; ctx.lineWidth = 1;
+    ctx.beginPath();
+    var ground = h - hy, n = 24;
+    for (var i = 0; i <= n; i++) { var f2 = i / n, y = hy + f2 * f2 * ground; ctx.moveTo(0, y); ctx.lineTo(w, y); }
+    for (var j = -16; j <= 16; j++) { ctx.moveTo(cx, hy); ctx.lineTo(cx + j * (w / 16) * 0.6, h); }
+    ctx.stroke();
+    ctx.restore();
+  }
+  var fx = { resize: resize, update: update, draw: draw };`,
+
+  glitch: `  var until = 0, lastAuto = 0;
+  function resize(w, h) {}
+  function update(dt, t, w, h, mouse) {
+    if (cfg.interval > 0) { var now = performance.now(); if (now - lastAuto > cfg.interval) { lastAuto = now; until = now + (cfg.duration || 240); } }
+  }
+  function draw(ctx, w, h, t) {
+    var color = cfg.color || "#00ff9d";
+    var text = cfg.text || "DROOG.DIGITAL";
+    var amount = performance.now() < until ? (cfg.intensity || 0.6) : 0;
+    ctx.fillStyle = "#030305"; ctx.fillRect(0, 0, w, h);
+    var fs = Math.min(cfg.fontSize || 56, Math.max(10, Math.floor(w / (String(text).length * 0.62))));
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.font = "700 " + fs + "px monospace";
+    var split = cfg.rgbSplit !== false ? amount * 8 : 0;
+    var jx = cfg.jitter !== false ? amount * 10 : 0;
+    function rnd(a) { return (Math.random() * 2 - 1) * a; }
+    ctx.save();
+    ctx.shadowColor = color; ctx.shadowBlur = 8 + amount * 24;
+    if (split > 0) { ctx.globalAlpha = 0.8; ctx.fillStyle = "#ff3355"; ctx.fillText(text, w / 2 - split + rnd(jx), h / 2 + rnd(jx)); ctx.fillStyle = "#00e5ff"; ctx.fillText(text, w / 2 + split + rnd(jx), h / 2 + rnd(jx)); }
+    ctx.globalAlpha = 1; ctx.fillStyle = color; ctx.fillText(text, w / 2 + rnd(jx), h / 2 + rnd(jx));
+    ctx.restore();
+    if (amount > 0) {
+      for (var i = 0; i < 6; i++) { var y = Math.random() * h, bh = 4 + Math.random() * 20, dx = (Math.random() * 2 - 1) * 40 * amount; ctx.fillStyle = "rgba(0,229,255," + (0.08 + Math.random() * 0.12) + ")"; ctx.fillRect(dx, y, w, bh); }
+    }
+    if (cfg.scanlines !== false) { ctx.fillStyle = "rgba(3,3,5,0.22)"; for (var y2 = 0; y2 < h; y2 += 3) { ctx.fillRect(0, y2, w, 1); } }
+  }
+  var fx = { resize: resize, update: update, draw: draw };`,
+};
+
+const BRAND_COMMENT = '/* Powered by DROOG.DIGITAL — https://droogdkpw-commits.github.io/my-portfolio/?v=20261128_1557 */';
+
+function buildSnippet(key, params) {
+  const label = EFFECTS[key].label;
+  const cfg = JSON.stringify(params, null, 2);
+  const effectJs = SNIPPET_EFFECTS[key] || SNIPPET_EFFECTS.matrix;
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DROOG-CyberUI-Engine — ${label}</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; background: #030305; overflow: hidden; }
+  body { font-family: ui-monospace, "JetBrains Mono", "Courier New", monospace; }
+  canvas { display: block; width: 100vw; height: 100vh; cursor: crosshair; }
+  .tag { position: fixed; right: 12px; bottom: 10px; color: rgba(0, 255, 157, 0.55); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; pointer-events: none; }
+</style>
+</head>
+<body>
+<canvas id="cyber"></canvas>
+<div class="tag">DROOG.DIGITAL</div>
+<script>
+${BRAND_COMMENT}
+(function () {
+  var cfg = ${cfg};
+  var canvas = document.getElementById('cyber');
+  var ctx = canvas.getContext('2d');
+  var dpr = 1, w = 0, h = 0;
+  var mouse = { x: 0, y: 0, nx: 0.5, ny: 0.5, active: false };
+${effectJs}
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    w = Math.max(1, window.innerWidth);
+    h = Math.max(1, window.innerHeight);
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (typeof fx.resize === 'function') fx.resize(w, h, dpr);
+  }
+  window.addEventListener('resize', resize);
+  canvas.addEventListener('pointermove', function (e) {
+    mouse.x = e.clientX; mouse.y = e.clientY;
+    mouse.nx = e.clientX / w; mouse.ny = e.clientY / h; mouse.active = true;
+  });
+  canvas.addEventListener('pointerleave', function () { mouse.active = false; });
+  var last = performance.now(), t = 0;
+  function loop(now) {
+    var dt = Math.min((now - last) / 1000, 0.1); last = now; t += dt;
+    if (typeof fx.update === 'function') fx.update(dt, t, w, h, mouse);
+    if (typeof fx.draw === 'function') fx.draw(ctx, w, h, t);
+    requestAnimationFrame(loop);
+  }
+  resize();
+  requestAnimationFrame(loop);
+})();
+<\/script>
+</body>
+</html>`;
+}
+
+/* ------------------------------------------------------------------ *
+ * DOM wiring
+ * ------------------------------------------------------------------ */
+const canvas = document.getElementById('stage');
+const fpsEl = document.getElementById('fps');
+const effectNameEl = document.getElementById('effectName');
+const tabsEl = document.getElementById('tabs');
+const controlsEl = document.getElementById('controls');
+const copyBtn = document.getElementById('copyBtn');
+const toast = document.getElementById('toast');
+
+let currentKey = 'matrix';
+let currentEffect = null;
+
+const engine = new CyberUI({
+  fps: 60,
+  onFps: (f) => { fpsEl.textContent = String(Math.round(f)); },
+});
+
+function selectEffect(key) {
+  currentKey = key;
+  currentEffect = EFFECTS[key].create();
+  engine.switchEffect(currentEffect);
+  effectNameEl.textContent = EFFECTS[key].label;
+  document.querySelectorAll('.effect-btn').forEach((b) => b.classList.toggle('active', b.dataset.key === key));
+  renderControls(key);
+}
+
+function renderControls(key) {
+  const def = EFFECTS[key];
+  controlsEl.innerHTML = '';
+
+  def.params.forEach((p) => {
+    const ctl = document.createElement('label');
+    ctl.className = 'ctl' + (p.type === 'checkbox' ? ' check' : '');
+
+    const row = document.createElement('div');
+    row.className = 'row';
+    const labelEl = document.createElement('span');
+    labelEl.className = 'label';
+    labelEl.textContent = p.label;
+    row.appendChild(labelEl);
+
+    let input;
+    let valEl = null;
+
+    if (p.type === 'color') {
+      input = document.createElement('input');
+      input.type = 'color';
+      input.value = toHex(currentEffect.config[p.key]);
+    } else if (p.type === 'select') {
+      input = document.createElement('select');
+      p.options.forEach((o) => {
+        const opt = document.createElement('option');
+        opt.value = o;
+        opt.textContent = o;
+        input.appendChild(opt);
+      });
+      input.value = currentEffect.config[p.key];
+    } else if (p.type === 'checkbox') {
+      input = document.createElement('input');
+      input.type = 'checkbox';
+      input.checked = !!currentEffect.config[p.key];
+    } else if (p.type === 'text') {
+      input = document.createElement('input');
+      input.type = 'text';
+      input.value = currentEffect.config[p.key];
+    } else {
+      input = document.createElement('input');
+      input.type = 'range';
+      input.min = p.min;
+      input.max = p.max;
+      input.step = p.step;
+      input.value = currentEffect.config[p.key];
+      valEl = document.createElement('span');
+      valEl.className = 'val';
+      valEl.textContent = input.value;
+      row.appendChild(valEl);
+    }
+
+    input.addEventListener('input', () => {
+      let val;
+      if (p.type === 'checkbox') val = input.checked;
+      else if (p.type === 'range') val = Number(input.value);
+      else val = input.value; // color, select, text
+      engine.setParams({ [p.key]: val });
+      if (valEl) valEl.textContent = input.value;
+    });
+
+    ctl.appendChild(row);
+    if (p.type !== 'checkbox') ctl.appendChild(input);
+    else {
+      ctl.appendChild(input); // checkbox rendered inline with the label row
+    }
+    controlsEl.appendChild(ctl);
+  });
+
+  if (key === 'glitch') {
+    const b = document.createElement('button');
+    b.className = 'btn trigger';
+    b.textContent = '⚡ Trigger glitch';
+    b.addEventListener('click', () => currentEffect.glitch());
+    controlsEl.appendChild(b);
+  }
+}
+
+function toHex(color) {
+  const s = String(color || '#00ff9d');
+  return /^#[0-9a-f]{6}$/i.test(s) ? s : '#00ff9d';
+}
+
+async function copyText(text) {
+  if (navigator.clipboard && window.isSecureContext) {
+    await navigator.clipboard.writeText(text);
+  } else {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    document.execCommand('copy');
+    ta.remove();
+  }
+}
+
+copyBtn.addEventListener('click', async () => {
+  const snippet = buildSnippet(currentKey, currentEffect.config);
+  try {
+    await copyText(snippet);
+  } catch (err) {
+    console.error('Copy failed:', err);
+    toast.textContent = 'Copy failed — select manually';
+  }
+  toast.classList.add('show');
+  setTimeout(() => toast.classList.remove('show'), 1600);
+});
+
+/* Build the effect switcher tabs. */
+Object.keys(EFFECTS).forEach((key) => {
+  const b = document.createElement('button');
+  b.className = 'btn effect-btn';
+  b.dataset.key = key;
+  b.textContent = EFFECTS[key].label;
+  b.addEventListener('click', () => selectEffect(key));
+  tabsEl.appendChild(b);
+});
+
+/* Boot. */
+engine.mount(canvas, EFFECTS.matrix.create());
+selectEffect('matrix');
+</script>
+</body>
+</html>

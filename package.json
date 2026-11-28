@@ -1,0 +1,46 @@
+{
+  "name": "droog-cyberui-engine",
+  "version": "1.0.0",
+  "description": "Zero-dependency WebGL/Canvas shader & glitch animation engine for cyberpunk site effects at a guaranteed 60 FPS.",
+  "type": "module",
+  "main": "src/index.js",
+  "module": "src/index.js",
+  "browser": "src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./core": "./src/core.js",
+    "./effects/matrix": "./src/effects/matrix.js",
+    "./effects/particles": "./src/effects/particles.js",
+    "./effects/neon": "./src/effects/neon.js",
+    "./effects/glitch": "./src/effects/glitch.js"
+  },
+  "scripts": {
+    "start": "npx --yes serve .",
+    "check": "node --check src/core.js && node --check src/effects/matrix.js && node --check src/effects/particles.js && node --check src/effects/neon.js && node --check src/effects/glitch.js && node --check src/index.js"
+  },
+  "keywords": [
+    "webgl",
+    "canvas",
+    "cyberpunk",
+    "glitch",
+    "shader",
+    "matrix",
+    "particles",
+    "neon",
+    "60fps",
+    "zero-dependency",
+    "vanilla",
+    "animation",
+    "effects"
+  ],
+  "license": "MIT",
+  "author": "DROOG.DIGITAL",
+  "homepage": "https://droogdkpw-commits.github.io/my-portfolio/?v=20261128_1557",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/droogdkpw-commits/droog-cyberui-engine"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
