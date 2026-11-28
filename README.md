@@ -10,6 +10,10 @@
 
 A **zero-dependency** WebGL/Canvas shader & glitch animation library for cyberpunk site effects, guaranteed **60 FPS**. No npm dependencies, no CDN runtime dependencies, no bundler required — just vanilla ES modules you can import straight into a page. Built and tuned in the DROOG.DIGITAL digital workshop.
 
+![Interactive demo](assets/demo.png)
+
+> **Живое демо:** https://droogdkpw-commits.github.io/droog-cyberui-engine/
+
 ## Features
 
 - ⚡ **Zero dependencies** — nothing to `npm install`, no CDN, no build step.
